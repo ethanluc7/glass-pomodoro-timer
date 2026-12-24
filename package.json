@@ -2,13 +2,10 @@
   "name": "glass-pomodoro-timer",
   "private": true,
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:client": "npm --prefix client run dev",
-    "dev:server": "npm --prefix server run dev",
+    "dev": "npm --prefix client run dev",
     "build": "npm --prefix client run build",
-    "start": "npm --prefix server run start"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2"
+    "package": "npm run build && node client/package-offline.mjs",
+    "test": "node --experimental-strip-types --test client/sessions.test.mjs",
+    "start": "npm --prefix client run preview"
   }
 }

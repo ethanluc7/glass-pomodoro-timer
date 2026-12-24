@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
 import { loadFromStorage, saveToStorage } from "../lib/storage";
-
-type TimerMode = "focus" | "short-break" | "long-break";
+import type { TimerMode } from "../lib/sessions";
 
 export interface Settings {
   focusDuration: number;

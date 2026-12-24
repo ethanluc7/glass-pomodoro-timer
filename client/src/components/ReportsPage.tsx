@@ -1,69 +1,31 @@
-import { useState, useEffect, useCallback } from "react";
-import { useAuth } from "../context/AuthContext";
-
-interface Session {
-  id: string;
-  type: "focus" | "short-break" | "long-break";
-  elapsed_seconds: number;
-  started_at: string;
-  duration: number;
-}
+import type { Session } from "../lib/sessions";
 
 interface DayStat {
   date: string;
   label: string;
   focusSeconds: number;
-  sessionCount: number;
 }
 
 function formatTime(seconds: number): string {
+  if (seconds > 0 && seconds < 60) return "<1m";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
 
-function getDayLabel(dateStr: string): string {
-  const d = new Date(dateStr + "T12:00:00");
-  return d.toLocaleDateString("en-US", { weekday: "short" });
-}
-
 function getDateStr(date: Date): string {
-  return date.toISOString().split("T")[0];
+  return date.toDateString();
 }
 
-function getLast7Days(): string[] {
-  const days: string[] = [];
+export default function ReportsPage({ sessions }: { sessions: Session[] }) {
+  const dayMap = new Map<string, DayStat>();
   const now = new Date();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(d.getDate() - i);
-    days.push(getDateStr(d));
-  }
-  return days;
-}
-
-export default function ReportsPage() {
-  const { session: authSession } = useAuth();
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchSessions = useCallback(async () => {
-    const token = authSession?.access_token;
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-    try {
-      const res = await fetch("/api/sessions", { headers });
-      if (res.ok) setSessions(await res.json());
-    } catch { /* silently fail */ } finally { setLoading(false); }
-  }, [authSession]);
-
-  useEffect(() => { fetchSessions(); }, [fetchSessions]);
-
-  const last7 = getLast7Days();
-  const dayMap = new Map<string, DayStat>();
-  for (const dateStr of last7) {
-    dayMap.set(dateStr, { date: dateStr, label: getDayLabel(dateStr), focusSeconds: 0, sessionCount: 0 });
+    const date = getDateStr(d);
+    dayMap.set(date, { date, label: d.toLocaleDateString("en-US", { weekday: "short" }), focusSeconds: 0 });
   }
 
   let totalFocus = 0;
@@ -71,17 +33,16 @@ export default function ReportsPage() {
 
   for (const s of sessions) {
     if (s.type === "focus") {
-      totalFocus += s.elapsed_seconds;
+      totalFocus += s.elapsedSeconds;
       totalSessions++;
-      const dateStr = s.started_at.split("T")[0];
-      const day = dayMap.get(dateStr);
-      if (day) { day.focusSeconds += s.elapsed_seconds; day.sessionCount++; }
+      const day = dayMap.get(getDateStr(new Date(s.startedAt)));
+      if (day) day.focusSeconds += s.elapsedSeconds;
     }
   }
 
-  const dayStats = last7.map((d) => dayMap.get(d)!);
+  const dayStats = [...dayMap.values()];
   const maxFocus = Math.max(...dayStats.map((d) => d.focusSeconds), 1);
-  const avgDaily = totalSessions > 0 ? totalFocus / 7 : 0;
+  const avgDaily = dayStats.reduce((sum, d) => sum + d.focusSeconds, 0) / 7;
 
   let streak = 0;
   for (let i = dayStats.length - 1; i >= 0; i--) {
@@ -89,16 +50,8 @@ export default function ReportsPage() {
     else break;
   }
 
-  const todayStr = getDateStr(new Date());
+  const todayStr = getDateStr(now);
   const todayFocus = dayMap.get(todayStr)?.focusSeconds ?? 0;
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <p role="status">Loading…</p>
-      </div>
-    );
-  }
 
   return (
     <main className="workspace">

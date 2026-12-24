@@ -1,6 +1,4 @@
 import { ArrowLeft, ChartNoAxesColumn, Settings, Timer } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
-import AccountMenu from "./AccountMenu";
 
 interface NavBarProps {
   currentView: "timer" | "reports";
@@ -9,7 +7,6 @@ interface NavBarProps {
 }
 
 export default function NavBar({ currentView, onSettingsClick, onViewChange }: NavBarProps) {
-  const { session } = useAuth();
   const reports = currentView === "reports";
   const ViewIcon = reports ? ArrowLeft : ChartNoAxesColumn;
 
@@ -30,7 +27,6 @@ export default function NavBar({ currentView, onSettingsClick, onViewChange }: N
           title="Settings" aria-label="Settings" aria-haspopup="dialog">
           <Settings size={20} />
         </button>
-        {session && <AccountMenu />}
       </div>
     </nav>
   );

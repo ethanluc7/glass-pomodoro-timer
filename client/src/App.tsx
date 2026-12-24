@@ -1,17 +1,15 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { useAuth } from "./context/AuthContext";
 import { useSettings } from "./context/SettingsContext";
 import { useTasks } from "./context/TasksContext";
-import AuthForm from "./components/AuthForm";
 import NavBar from "./components/NavBar";
 import SettingsPanel from "./components/SettingsPanel";
 import SessionCounter from "./components/SessionCounter";
 import TaskList from "./components/TaskList";
 import ReportsPage from "./components/ReportsPage";
 import { playAlarm } from "./lib/alarm";
-
-type TimerMode = "focus" | "short-break" | "long-break";
+import { SessionTracker, upsertSession, type Session, type TimerMode } from "./lib/sessions";
+import { loadFromStorage, saveToStorage, STORAGE_ERROR } from "./lib/storage";
 
 const MODE_LABELS: Record<TimerMode, string> = {
   focus: "Focus",
@@ -19,7 +17,11 @@ const MODE_LABELS: Record<TimerMode, string> = {
   "long-break": "Long break",
 };
 
-const MERGE_WINDOW_MS = 5 * 60 * 1000;
+const SESSIONS_KEY = "pomofocus-sessions";
+
+function loadSessions() {
+  return loadFromStorage<Session[]>(SESSIONS_KEY, []);
+}
 
 function ProgressRing({ remaining }: { remaining: number }) {
   return (
@@ -46,7 +48,6 @@ function ProgressRing({ remaining }: { remaining: number }) {
 }
 
 export default function App() {
-  const { user, session, loading } = useAuth();
   const { settings, getDuration, updateSettings } = useSettings();
   const { tasks, activeTaskId, incrementActiveTaskPomodoro } = useTasks();
 
@@ -56,72 +57,32 @@ export default function App() {
   const [completedPomodoros, setCompletedPomodoros] = useState(0);
   const [view, setView] = useState<"timer" | "reports">("timer");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const [sessions, setSessions] = useState(loadSessions);
+  const [tracker] = useState(() => new SessionTracker());
 
   const prevDurationRef = useRef(getDuration(mode));
   const completionHandled = useRef(false);
+  const autoStart = useRef<number | undefined>(undefined);
 
-  // Session logging state
-  const sessionStartTime = useRef<Date | null>(null);
-  const currentSessionId = useRef<string | null>(null);
-  const lastPauseAt = useRef<Date | null>(null);
-  const totalElapsed = useRef(0);
-  const sessionMode = useRef<TimerMode>(mode);
-  const sessionStartedAt = useRef<Date | null>(null);
-
-  const authHeaders = useCallback(() => {
-    const token = session?.access_token;
-    return {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  }, [session]);
-
-  const logSession = useCallback(
-    async (elapsed: number, startedAt: Date) => {
-      if (elapsed <= 0) return;
-      if (currentSessionId.current) {
-        await fetch(`/api/sessions/${currentSessionId.current}`, {
-          method: "PATCH",
-          headers: authHeaders(),
-          body: JSON.stringify({ elapsed_seconds: elapsed }),
-        });
-      } else {
-        const res = await fetch("/api/sessions", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({
-            duration: getDuration(sessionMode.current),
-            elapsed_seconds: elapsed,
-            type: sessionMode.current,
-            started_at: startedAt.toISOString(),
-            user_id: user?.id,
-          }),
-        });
-        const data = await res.json();
-        if (data?.id) currentSessionId.current = data.id;
-      }
-    },
-    [authHeaders, user, getDuration]
-  );
-
-  const clearTracking = useCallback(() => {
-    sessionStartTime.current = null;
-    currentSessionId.current = null;
-    lastPauseAt.current = null;
-    totalElapsed.current = 0;
-    sessionStartedAt.current = null;
+  const logSession = useCallback((session: Session | null) => {
+    if (!session?.elapsedSeconds) return;
+    const next = upsertSession(loadSessions(), session);
+    saveToStorage(SESSIONS_KEY, next);
+    setSessions(next);
   }, []);
 
-  const flushAndClear = useCallback(async () => {
-    if (sessionStartTime.current) {
-      const segmentMs = Date.now() - sessionStartTime.current.getTime();
-      totalElapsed.current += Math.round(segmentMs / 1000);
-    }
-    if (totalElapsed.current > 0 && sessionStartedAt.current) {
-      await logSession(totalElapsed.current, sessionStartedAt.current);
-    }
-    clearTracking();
-  }, [logSession, clearTracking]);
+  useEffect(() => {
+    const saveProgress = () => logSession(tracker.snapshot());
+    const warn = () => setStorageError(true);
+    window.addEventListener("pagehide", saveProgress);
+    window.addEventListener(STORAGE_ERROR, warn);
+    return () => {
+      window.clearTimeout(autoStart.current);
+      window.removeEventListener("pagehide", saveProgress);
+      window.removeEventListener(STORAGE_ERROR, warn);
+    };
+  }, [tracker, logSession]);
 
   const switchToMode = useCallback(
     (newMode: TimerMode) => {
@@ -132,46 +93,24 @@ export default function App() {
     [getDuration]
   );
 
-  const handleStart = useCallback(() => {
-    const now = new Date();
-    const withinMergeWindow =
-      lastPauseAt.current &&
-      now.getTime() - lastPauseAt.current.getTime() < MERGE_WINDOW_MS &&
-      sessionMode.current === mode;
-    if (!withinMergeWindow) {
-      currentSessionId.current = null;
-      totalElapsed.current = 0;
-      sessionStartedAt.current = now;
-      sessionMode.current = mode;
-    }
-    sessionStartTime.current = now;
-    if (!sessionStartedAt.current) sessionStartedAt.current = now;
+  const start = useCallback((next: TimerMode) => {
+    window.clearTimeout(autoStart.current);
+    tracker.start(next, getDuration(next));
     completionHandled.current = false;
     setRunning(true);
-  }, [mode]);
+  }, [tracker, getDuration]);
 
-  const handlePause = useCallback(async () => {
+  function handlePause() {
     setRunning(false);
-    if (sessionStartTime.current) {
-      const segmentMs = Date.now() - sessionStartTime.current.getTime();
-      totalElapsed.current += Math.round(segmentMs / 1000);
-    }
-    if (totalElapsed.current > 0 && sessionStartedAt.current) {
-      await logSession(totalElapsed.current, sessionStartedAt.current);
-    }
-    lastPauseAt.current = new Date();
-    sessionStartTime.current = null;
-  }, [logSession]);
+    logSession(tracker.stop(true));
+  }
 
-  const reset = useCallback(
-    async (newMode?: TimerMode) => {
-      await flushAndClear();
-      const m = newMode ?? mode;
-      switchToMode(m);
-      setRunning(false);
-    },
-    [mode, flushAndClear, switchToMode]
-  );
+  function reset(next: TimerMode = mode) {
+    window.clearTimeout(autoStart.current);
+    logSession(tracker.stop(false));
+    switchToMode(next);
+    setRunning(false);
+  }
 
   // Countdown
   useEffect(() => {
@@ -190,37 +129,22 @@ export default function App() {
     if (secondsLeft !== 0 || running || completionHandled.current) return;
     completionHandled.current = true;
 
-    if (sessionStartTime.current) {
-      const segmentMs = Date.now() - sessionStartTime.current.getTime();
-      totalElapsed.current += Math.round(segmentMs / 1000);
-    }
-    if (totalElapsed.current > 0 && sessionStartedAt.current) {
-      logSession(totalElapsed.current, sessionStartedAt.current);
-    }
-    clearTracking();
+    logSession(tracker.stop(false));
 
     if (!settings.muted) playAlarm(settings.volume);
 
+    let next: TimerMode = "focus";
     if (mode === "focus") {
       incrementActiveTaskPomodoro();
       const newCount = completedPomodoros + 1;
-      setCompletedPomodoros(newCount);
-      if (newCount >= settings.longBreakInterval) {
-        switchToMode("long-break");
-        setCompletedPomodoros(0);
-      } else {
-        switchToMode("short-break");
-      }
-      if (settings.autoStartBreak) {
-        setTimeout(() => { completionHandled.current = false; setRunning(true); }, 500);
-      }
-    } else {
-      switchToMode("focus");
-      if (settings.autoStartFocus) {
-        setTimeout(() => { completionHandled.current = false; setRunning(true); }, 500);
-      }
+      next = newCount >= settings.longBreakInterval ? "long-break" : "short-break";
+      setCompletedPomodoros(next === "long-break" ? 0 : newCount);
     }
-  }, [secondsLeft, running, mode, completedPomodoros, settings, logSession, clearTracking, incrementActiveTaskPomodoro, switchToMode]);
+    switchToMode(next);
+    if (next === "focus" ? settings.autoStartFocus : settings.autoStartBreak) {
+      autoStart.current = window.setTimeout(() => start(next), 500);
+    }
+  }, [secondsLeft, running, mode, completedPomodoros, settings, logSession, tracker, start, incrementActiveTaskPomodoro, switchToMode]);
 
   // Sync duration when settings change while idle
   useEffect(() => {
@@ -234,18 +158,8 @@ export default function App() {
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
   useEffect(() => {
-    document.title = user ? `${mins}:${secs} · ${MODE_LABELS[mode]} · Pomofocus` : "Pomofocus";
-  }, [mins, secs, mode, user]);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen w-full p-6">
-        <p role="status">Loading…</p>
-      </div>
-    );
-  }
-
-  if (!user) return <AuthForm />;
+    document.title = `${mins}:${secs} · ${MODE_LABELS[mode]} · Pomofocus`;
+  }, [mins, secs, mode]);
 
   const remaining = Math.min(1, secondsLeft / getDuration(mode));
   const activeTask = tasks.find((t) => t.id === activeTaskId && !t.done);
@@ -259,6 +173,11 @@ export default function App() {
         onSettingsClick={() => setSettingsOpen(true)}
         onViewChange={setView}
       />
+      {storageError && (
+        <p role="alert" className="mx-auto max-w-lg bg-slate-900/80 p-3 text-center text-sm">
+          Browser storage is unavailable or full. Unsaved changes will be lost when you close this tab.
+        </p>
+      )}
 
       {view === "timer" ? (
         <main className="workspace">
@@ -283,7 +202,7 @@ export default function App() {
               <button className="glass-pill" aria-label="Reset" title="Reset" onClick={() => reset()}>
                 <RotateCcw size={20} />
               </button>
-              <button className="primary start-button" onClick={running ? handlePause : handleStart}>
+              <button className="primary start-button" onClick={running ? handlePause : () => start(mode)}>
                 <ActionIcon size={18} fill="currentColor" />
                 {running ? "Pause" : remaining < 1 ? "Resume" : "Start"}
               </button>
@@ -301,7 +220,7 @@ export default function App() {
           <TaskList />
         </main>
       ) : (
-        <ReportsPage />
+        <ReportsPage sessions={sessions} />
       )}
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
