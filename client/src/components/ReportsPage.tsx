@@ -95,27 +95,26 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <p className="text-[0.8rem] text-white/25 tracking-widest uppercase">Loading...</p>
+        <p role="status">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center px-6 mt-10">
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 w-full max-w-[480px] mb-8">
-        <StatCard label="Today" value={formatTime(todayFocus)} />
-        <StatCard label="Total Focus" value={formatTime(totalFocus)} />
-        <StatCard label="Daily Avg" value={formatTime(avgDaily)} />
-        <StatCard label="Streak" value={`${streak} day${streak !== 1 ? "s" : ""}`} />
-      </div>
-
-      {/* Chart */}
-      <div className="w-full max-w-[480px] glass-card rounded-2xl p-6">
-        <div className="relative">
-          <h3 className="text-[0.65rem] text-white/25 tracking-[0.25em] uppercase font-semibold mb-5">
-            Last 7 Days
-          </h3>
+    <main className="workspace">
+      <div className="glass-card p-6 sm:p-8">
+        <h2 className="text-xl font-semibold">Reports</h2>
+        <p className="text-sm text-white/90 mt-1">
+          {totalSessions} focus session{totalSessions !== 1 ? "s" : ""} total
+        </p>
+        <dl className="grid grid-cols-2 gap-6 my-7">
+          <StatCard label="Today" value={formatTime(todayFocus)} />
+          <StatCard label="Total focus" value={formatTime(totalFocus)} />
+          <StatCard label="Daily average" value={formatTime(avgDaily)} />
+          <StatCard label="Streak" value={`${streak} day${streak !== 1 ? "s" : ""}`} />
+        </dl>
+        <section className="border-t border-white/25 pt-6">
+          <h3 className="font-medium mb-5">Last 7 days</h3>
           <svg viewBox="0 0 420 160" className="w-full" style={{ overflow: "visible" }}>
             {dayStats.map((day, i) => {
               const barWidth = 36;
@@ -126,35 +125,29 @@ export default function ReportsPage() {
               const y = barMaxHeight - barHeight + 10;
               return (
                 <g key={day.date}>
-                  <rect x={x} y={10} width={barWidth} height={barMaxHeight} rx={4} fill="rgba(255,255,255,0.03)" />
-                  <rect className="reports-bar" x={x} y={y} width={barWidth} height={barHeight} rx={4} fill="var(--accent)" opacity={day.date === todayStr ? 0.7 : 0.35}>
+                  <rect x={x} y={10} width={barWidth} height={barMaxHeight} rx={4} fill="rgba(255,255,255,0.12)" />
+                  <rect className="reports-bar" x={x} y={y} width={barWidth} height={barHeight} rx={4} fill="var(--accent)" opacity={day.date === todayStr ? 1 : 0.65}>
                     <title>{`${day.label}: ${formatTime(day.focusSeconds)}`}</title>
                   </rect>
-                  <text x={x + barWidth / 2} y={140} textAnchor="middle" fill="rgba(255,255,255,0.25)" fontSize="9" fontFamily="Syne, sans-serif">{day.label}</text>
+                  <text x={x + barWidth / 2} y={146} textAnchor="middle" fill="white" fontSize="15">{day.label}</text>
                   {day.focusSeconds > 0 && (
-                    <text x={x + barWidth / 2} y={y - 4} textAnchor="middle" fill="rgba(255,255,255,0.18)" fontSize="8" fontFamily="Syne, sans-serif" className="reports-bar-label">{formatTime(day.focusSeconds)}</text>
+                    <text x={x + barWidth / 2} y={y - 6} textAnchor="middle" fill="white" fontSize="13" className="reports-bar-label">{formatTime(day.focusSeconds)}</text>
                   )}
                 </g>
               );
             })}
           </svg>
-        </div>
+        </section>
       </div>
-
-      <p className="text-[0.7rem] text-white/18 mt-6 mb-10">
-        {totalSessions} focus session{totalSessions !== 1 ? "s" : ""} total
-      </p>
-    </div>
+    </main>
   );
 }
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="glass-card rounded-xl p-4">
-      <div className="relative">
-        <p className="text-[0.6rem] text-white/25 tracking-[0.2em] uppercase font-semibold mb-1">{label}</p>
-        <p className="timer-display text-[1.4rem] text-white/75 leading-none">{value}</p>
-      </div>
+    <div>
+      <dt className="text-sm text-white/90 mb-1">{label}</dt>
+      <dd className="text-2xl sm:text-3xl tracking-tight tabular-nums">{value}</dd>
     </div>
   );
 }

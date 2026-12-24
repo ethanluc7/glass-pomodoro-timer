@@ -27,11 +27,6 @@ const ACTIVE_KEY = "pomofocus-active-task";
 
 const TasksContext = createContext<TasksContextValue | undefined>(undefined);
 
-function persist(tasks: Task[], activeId: string | null) {
-  saveToStorage(TASKS_KEY, tasks);
-  saveToStorage(ACTIVE_KEY, activeId);
-}
-
 export function TasksProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>(() => loadFromStorage(TASKS_KEY, []));
   const [activeTaskId, setActiveTaskId] = useState<string | null>(() =>
@@ -49,7 +44,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     };
     setTasks((prev) => {
       const next = [...prev, task];
-      persist(next, null);
+      saveToStorage(TASKS_KEY, next);
       return next;
     });
   }, []);
