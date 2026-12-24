@@ -8,6 +8,14 @@ Extract `Pomofocus.zip` to a permanent folder, then double-click `Pomofocus.html
 
 Your browser stores sessions, tasks, the active task ID, and settings on this device. Reports are calculated from those local sessions. Reopen the same file at the same path in the same browser profile. Local-file storage varies by browser; private browsing, clearing browser data, or moving or renaming the file can make saved data unavailable. The ZIP and HTML do not contain your personal data.
 
+To upgrade, close the old timer and replace `Pomofocus.html` at its original path. Keep using the same browser profile.
+
+## Reports
+
+- Select a date or click a chart column to see that day's sessions and compare with the same weekday one week earlier. Sessions count toward the local date on which they started.
+- **7 days** compares the seven days ending on the selected date with the preceding seven. Trends use elapsed time, including partial sessions. “New” means the previous value was zero. The streak counts consecutive focus days ending on the selected date.
+- **All time** includes every recorded session. The task breakdown tracks only active focus time, splitting it when you switch tasks. Pauses and breaks do not count toward task time. Older sessions without a task association and time without a selected task appear under **Unassigned**.
+
 ## Build from source
 
 From the repository root with Node.js 22.13+ and npm:

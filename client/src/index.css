@@ -326,19 +326,54 @@ input[type="number"] {
   * { transition: none !important; }
 }
 
-.reports-bar {
-  transition: opacity 0.2s ease;
+.reports {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: min(850px, 100% - 32px);
+  margin: clamp(8px, 5svh, 60px) auto 0;
 }
 
-.reports-bar:hover {
-  opacity: 0.9 !important;
+.reports header {
+  text-shadow: 0 1px 8px #07163550;
 }
 
-.reports-bar-label {
-  opacity: 0;
-  transition: opacity 0.2s ease;
+.reports input[type="date"] {
+  width: 154px;
+  padding: 9px 8px;
+  color: white;
+  background-color: #10234080;
 }
 
-g:hover .reports-bar-label {
-  opacity: 1;
+.report-panel {
+  padding: clamp(18px, 3.3vw, 30px);
+  background-color: #132949bd;
+}
+
+.reports .modes {
+  width: min(100%, 278px);
+}
+
+.reports h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+
+.report-bar {
+  width: min(10px, 30%);
+  border-radius: 4px 4px 0 0;
+}
+
+.report-key {
+  display: inline-block;
+  width: .625rem;
+  height: .625rem;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+
+@media (max-width: 360px) {
+  .reports .icon-button { min-width: 36px; }
+  .report-panel { border-radius: 20px; padding: 16px; }
 }

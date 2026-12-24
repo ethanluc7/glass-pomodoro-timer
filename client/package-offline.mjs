@@ -15,6 +15,15 @@ const instructions = `Pomofocus — offline edition
 
 No account, installation, internet connection or server is needed.
 
+Upgrading? Close the old timer and replace Pomofocus.html at the same path.
+Use the same browser profile to keep your local history.
+
+In Reports, choose a date to compare that day with the same weekday last week.
+Choose 7 days to compare the week ending on that date with the preceding week.
+All time shows your complete history. "New" means a previous value was zero.
+Select a task while focusing to track its time. Switching tasks splits the time.
+Older sessions without task details appear as Unassigned.
+
 Sessions, tasks and settings stay in your browser's local storage. Reports are
 calculated from those sessions. Reopen the same file in the same browser profile.
 Private browsing, clearing browser data, or moving or renaming the file can make

@@ -60,6 +60,11 @@ export default function App() {
   const [storageError, setStorageError] = useState(false);
   const [sessions, setSessions] = useState(loadSessions);
   const [tracker] = useState(() => new SessionTracker());
+  const activeTask = tasks.find((t) => t.id === activeTaskId && !t.done);
+
+  useLayoutEffect(() => {
+    tracker.setTask(activeTask);
+  }, [tracker, activeTask]);
 
   const prevDurationRef = useRef(getDuration(mode));
   const completionHandled = useRef(false);
@@ -135,7 +140,7 @@ export default function App() {
 
     let next: TimerMode = "focus";
     if (mode === "focus") {
-      incrementActiveTaskPomodoro();
+      if (activeTask) incrementActiveTaskPomodoro();
       const newCount = completedPomodoros + 1;
       next = newCount >= settings.longBreakInterval ? "long-break" : "short-break";
       setCompletedPomodoros(next === "long-break" ? 0 : newCount);
@@ -144,7 +149,7 @@ export default function App() {
     if (next === "focus" ? settings.autoStartFocus : settings.autoStartBreak) {
       autoStart.current = window.setTimeout(() => start(next), 500);
     }
-  }, [secondsLeft, running, mode, completedPomodoros, settings, logSession, tracker, start, incrementActiveTaskPomodoro, switchToMode]);
+  }, [secondsLeft, running, mode, completedPomodoros, settings, logSession, tracker, start, activeTask, incrementActiveTaskPomodoro, switchToMode]);
 
   // Sync duration when settings change while idle
   useEffect(() => {
@@ -162,7 +167,7 @@ export default function App() {
   }, [mins, secs, mode]);
 
   const remaining = Math.min(1, secondsLeft / getDuration(mode));
-  const activeTask = tasks.find((t) => t.id === activeTaskId && !t.done);
+  const liveSession = view === "reports" && running ? tracker.snapshot() : null;
   const soundLabel = settings.muted ? "Unmute alarm" : "Mute alarm";
   const ActionIcon = running ? Pause : Play;
 
@@ -220,7 +225,7 @@ export default function App() {
           <TaskList />
         </main>
       ) : (
-        <ReportsPage sessions={sessions} />
+        <ReportsPage sessions={liveSession?.elapsedSeconds ? upsertSession(sessions, liveSession) : sessions} />
       )}
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
